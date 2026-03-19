@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+import pytest
+
 from src.schemas import validate_record
 
 
@@ -34,3 +36,15 @@ def test_validate_na_record() -> None:
     record = validate_record(payload)
     assert record.doc_type == "na_permission"
     assert record.owner_name == "Ravi Kumar"
+
+
+def test_validate_record_rejects_unknown_fields() -> None:
+    payload = {
+        "doc_type": "echallan",
+        "source_file": "sample.pdf",
+        "confidence": 0.91,
+        "challan_number": "CH123",
+        "fields": {"vehicle_number": "MH12AB1234"},
+    }
+    with pytest.raises(Exception):
+        validate_record(payload)

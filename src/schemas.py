@@ -4,13 +4,14 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 DocType = Literal["echallan", "na_permission"]
 
 
 class BaseRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     source_file: str
     confidence: float = Field(ge=0.0, le=1.0, default=0.8)
     doc_type: DocType

@@ -27,6 +27,8 @@ def build_extraction_prompt(doc_type: DocType, source_file: str, text: str) -> s
     return (
         "Extract structured data from the provided document text.\n"
         "Return JSON only with no prose.\n"
+        "Do not wrap extracted attributes inside any nested object like 'fields'.\n"
+        "Return all extracted attributes at the top level.\n"
         f"Required: doc_type, source_file, confidence and fields: {fields}.\n"
         "Use ISO date format YYYY-MM-DD when date is available.\n"
         f"doc_type must be '{doc_type}' and source_file must be '{source_file}'.\n\n"
@@ -38,10 +40,54 @@ def build_repair_prompt(previous_response: str, errors: str, doc_type: DocType, 
     return (
         "Your previous output did not satisfy schema validation.\n"
         "Return corrected JSON only.\n"
+        "All extracted attributes must be top-level keys; do not use nested wrapper keys.\n"
         f"doc_type must be '{doc_type}', source_file must be '{source_file}'.\n"
         f"Validation errors: {errors}\n"
         f"Previous response:\n{previous_response}"
     )
+
+
+def _normalize_payload_shape(payload: dict) -> dict:
+    # Some models return extracted attributes inside a 'fields' object.
+    # Flatten it so schema enforcement works consistently.
+    nested = payload.get("fields")
+    if isinstance(nested, dict):
+        merged = dict(payload)
+        merged.pop("fields", None)
+        for key, value in nested.items():
+            merged.setdefault(key, value)
+        return merged
+    return payload
+
+
+def _normalize_confidence(payload: dict, doc_type: DocType) -> dict:
+    normalized = dict(payload)
+    confidence = normalized.get("confidence")
+    if isinstance(confidence, (int, float)) and confidence > 0:
+        return normalized
+
+    if doc_type == "echallan":
+        required = [
+            "challan_number",
+            "vehicle_number",
+            "violation_date",
+            "amount",
+            "offence_description",
+            "payment_status",
+        ]
+    else:
+        required = [
+            "survey_number",
+            "land_area",
+            "owner_name",
+            "order_date",
+            "authority_details",
+        ]
+
+    present = sum(1 for field in required if normalized.get(field))
+    ratio = present / len(required)
+    normalized["confidence"] = round(max(0.5, min(0.98, 0.5 + ratio * 0.48)), 2)
+    return normalized
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=8))
@@ -76,7 +122,8 @@ def extract_record_with_enforcement(
 
     for _ in range(settings.max_retries + 1):
         try:
-            payload = json.loads(raw)
+            payload = _normalize_payload_shape(json.loads(raw))
+            payload = _normalize_confidence(payload, doc_type=doc_type)
             record = validate_record(payload)
             return ExtractionResult(parsed_record=record, raw_response=raw, validation_status="valid")
         except (json.JSONDecodeError, ValidationError, ValueError) as exc:
