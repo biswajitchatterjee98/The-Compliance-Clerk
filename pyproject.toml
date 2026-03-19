@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "the-compliance-clerk"
+version = "0.1.0"
+description = "LLM-powered document extraction for eChallan and NA PDFs"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "openai>=1.65.0",
+  "pydantic>=2.8.0",
+  "python-dotenv>=1.0.1",
+  "pypdf>=5.1.0",
+  "pdf2image>=1.17.0",
+  "pytesseract>=0.3.10",
+  "pillow>=11.0.0",
+  "pandas>=2.2.0",
+  "openpyxl>=3.1.0",
+  "tenacity>=9.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
